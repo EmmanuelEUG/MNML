@@ -1,19 +1,6 @@
-import { useCallback } from 'react';
-import {
-  DatasetGenerateRequest,
-  ExperimentConfig,
-  LossSurfaceRequest,
-  ScenarioPreset,
-  StrategyType,
-  TrainSimulationRequest,
-} from '../../../domain/types';
+import { useCallback } from 'react'; import type { DatasetGenerateRequest, ExperimentConfig, LossSurfaceRequest, ScenarioPreset, StrategyType, TrainSimulationRequest, } from '../../../domain/types';
 import { apiClient, normalizeUnknownError } from '../../../data/apiClient';
-import {
-  generateMockDataset,
-  generateMockLossSurface,
-  MOCK_PRESETS,
-  runMockSimulation,
-} from '../../../data/mockLabData';
+import { generateMockDataset, generateMockLossSurface, MOCK_PRESETS, runMockSimulation, } from '../../../data/mockLabData';
 import { useLabStore } from '../../../store/useLabStore';
 import { safeNumber } from '../../../shared/utils/mathGuards';
 

@@ -1,23 +1,5 @@
-import { create } from 'zustand';
-import {
-  ActiveAxisLabels,
-  AppError,
-  BackendConnectionStatus,
-  DatasetGenerateRequest,
-  DatasetGenerateResponse,
-  ExperimentConfig,
-  LandscapeViewMode,
-  LossSurfaceResponse,
-  PlaybackSpeed,
-  ScenarioPreset,
-  TrainSimulationResponse,
-} from '../domain/types';
-import {
-  generateMockDataset,
-  generateMockLossSurface,
-  MOCK_PRESETS,
-  runMockSimulation,
-} from '../data/mockLabData';
+import { create } from 'zustand'; import type { ActiveAxisLabels, AppError, BackendConnectionStatus, DatasetGenerateRequest, DatasetGenerateResponse, ExperimentConfig, LandscapeViewMode, LossSurfaceResponse, PlaybackSpeed, ScenarioPreset, TrainSimulationResponse, } from '../domain/types';
+import { generateMockDataset, generateMockLossSurface, MOCK_PRESETS, runMockSimulation, } from '../data/mockLabData';
 
 const initialPreset = MOCK_PRESETS[0];
 const initialDataset = generateMockDataset(initialPreset.default_dataset_params);

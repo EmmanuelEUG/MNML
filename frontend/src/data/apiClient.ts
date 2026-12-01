@@ -1,16 +1,4 @@
-import {
-  AppError,
-  DatasetGenerateRequest,
-  DatasetGenerateResponse,
-  DomainOrServerErrorBody,
-  HealthResponse,
-  HttpValidationErrorBody,
-  LossSurfaceRequest,
-  LossSurfaceResponse,
-  PresetsResponse,
-  TrainSimulationRequest,
-  TrainSimulationResponse,
-} from '../domain/types';
+import type { AppError, DatasetGenerateRequest, DatasetGenerateResponse, DomainOrServerErrorBody, HealthResponse, HttpValidationErrorBody, LossSurfaceRequest, LossSurfaceResponse, PresetsResponse, TrainSimulationRequest, TrainSimulationResponse, } from '../domain/types';
 
 const DEFAULT_API_BASE_URL = 'http://localhost:8000';
 

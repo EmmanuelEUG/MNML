@@ -1,4 +1,4 @@
-import { EpochSnapshot, TrajectoryResult } from '../../domain/types';
+import type { EpochSnapshot, TrajectoryResult } from '../../domain/types';
 
 export function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);

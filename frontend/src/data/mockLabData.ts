@@ -1,17 +1,4 @@
-import {
-  DataPoint,
-  DatasetGenerateRequest,
-  DatasetGenerateResponse,
-  EpochSnapshot,
-  LossSurfaceRequest,
-  LossSurfaceResponse,
-  ScenarioPreset,
-  SimulationStatus,
-  StrategyType,
-  TrainSimulationRequest,
-  TrainSimulationResponse,
-  TrajectoryResult,
-} from '../domain/types';
+import type { DataPoint, DatasetGenerateRequest, DatasetGenerateResponse, EpochSnapshot, LossSurfaceRequest, LossSurfaceResponse, ScenarioPreset, SimulationStatus, StrategyType, TrainSimulationRequest, TrainSimulationResponse, TrajectoryResult, } from '../domain/types';
 
 function createSeededRandom(seed: number): () => number {
   let state = (Math.floor(seed) >>> 0) || 42;

@@ -1,122 +1,140 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useMemo } from 'react';
+import { useLabViewModel } from './features/lab/viewmodels/useLabViewModel';
+import { usePlaybackViewModel } from './features/lab/viewmodels/usePlaybackViewModel';
+import { HeaderBar } from './features/lab/components/HeaderBar';
+import { PresetSelectorModal } from './features/lab/components/PresetSelectorModal';
+import { SidebarControls } from './features/lab/components/SidebarControls';
+import { MetricsKpiCards } from './features/lab/components/MetricsKpiCards';
+import { PlaybackTimelineBar } from './features/lab/components/PlaybackTimelineBar';
+import { RegressionPlot2D } from './features/lab/components/RegressionPlot2D';
+import { LossLandscapePlot } from './features/lab/components/LossLandscapePlot';
+import { LossCurvePlot } from './features/lab/components/LossCurvePlot';
+import { ErrorBanner } from './shared/components/ErrorBanner';
 
-function App() {
-  const [count, setCount] = useState(0)
+export function App() {
+  const lab = useLabViewModel();
+  const playback = usePlaybackViewModel();
+
+  useEffect(() => {
+    void lab.checkHealth().then((online) => {
+      if (online) {
+        void lab.loadPresets();
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const selectedPresetName = useMemo(() => {
+    const found = lab.presets.find((p) => p.id === lab.selectedPresetId);
+    return found?.name ?? null;
+  }, [lab.presets, lab.selectedPresetId]);
+
+  const points = lab.dataset?.points ?? [];
+  const optimum = lab.dataset?.analytical_optimum ?? null;
+  const results = lab.simulation?.results ?? [];
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+      <HeaderBar
+        backendStatus={lab.backendStatus}
+        useMockFallback={lab.useMockFallback}
+        selectedPresetName={selectedPresetName}
+        onOpenPresets={() => lab.setPresetModalOpen(true)}
+        onCheckHealth={() => void lab.checkHealth()}
+        onResetDemo={lab.resetToDefaultDemo}
+      />
 
-      <div className="ticks"></div>
+      <PresetSelectorModal
+        isOpen={lab.isPresetModalOpen}
+        presets={lab.presets}
+        selectedPresetId={lab.selectedPresetId}
+        onClose={() => lab.setPresetModalOpen(false)}
+        onSelectPreset={(preset) => void lab.selectPreset(preset)}
+      />
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      <main className="mx-auto w-full max-w-[1600px] flex-1 p-4 space-y-4">
+        <ErrorBanner
+          error={lab.error}
+          onDismiss={lab.clearError}
+          onRetry={() => void lab.runSimulation()}
+        />
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          {/* Panel lateral de parámetros y trayectorias */}
+          <div className="lg:col-span-4 xl:col-span-3">
+            <SidebarControls
+              datasetParams={lab.datasetParams}
+              initialW={lab.initialW}
+              initialB={lab.initialB}
+              epochs={lab.epochs}
+              experiments={lab.experiments}
+              isGeneratingDataset={lab.isGeneratingDataset}
+              isTraining={lab.isTraining}
+              onUpdateDatasetParams={lab.updateDatasetParams}
+              onGenerateDataset={() => void lab.generateNewDataset()}
+              onUpdateInitialParams={lab.updateInitialParams}
+              onUpsertExperiment={lab.upsertExperiment}
+              onRemoveExperiment={lab.removeExperiment}
+              onAddExperiment={lab.addExperimentSlot}
+              onRunSimulation={() => void lab.runSimulation()}
+            />
+          </div>
+
+          {/* Área principal de KPIs, reproductor y gráficas */}
+          <div className="space-y-4 lg:col-span-8 xl:col-span-9">
+            <MetricsKpiCards
+              optimum={optimum}
+              currentEpoch={playback.currentEpoch}
+              maxEpoch={playback.maxEpoch}
+              results={results}
+              activeSnapshots={playback.activeSnapshots}
+            />
+
+            <PlaybackTimelineBar
+              currentEpoch={playback.currentEpoch}
+              maxEpoch={playback.maxEpoch}
+              isPlaying={playback.isPlaying}
+              speed={playback.playbackSpeed}
+              onTogglePlay={playback.togglePlay}
+              onSeek={playback.seekEpoch}
+              onStepForward={playback.stepForward}
+              onStepBackward={playback.stepBackward}
+              onJumpStart={playback.jumpToStart}
+              onJumpEnd={playback.jumpToEnd}
+              onChangeSpeed={playback.changeSpeed}
+            />
+
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              <RegressionPlot2D
+                points={points}
+                optimum={optimum}
+                activeSnapshots={playback.activeSnapshots}
+                axisLabels={lab.axisLabels}
+                currentEpoch={playback.currentEpoch}
+              />
+
+              <LossLandscapePlot
+                lossSurface={lab.lossSurface}
+                results={results}
+                optimum={optimum}
+                initialW={lab.initialW}
+                initialB={lab.initialB}
+                currentEpoch={playback.currentEpoch}
+                viewMode={lab.landscapeViewMode}
+                onChangeViewMode={lab.setLandscapeViewMode}
+              />
+            </div>
+
+            <LossCurvePlot
+              results={results}
+              optimum={optimum}
+              currentEpoch={playback.currentEpoch}
+            />
+          </div>
+        </div>
+      </main>
+    </div>
+  );
 }
 
-export default App
+export default App;

@@ -1,103 +1,156 @@
-import React from 'react';
-import { CheckCircle2, Layers, X } from 'lucide-react'; import type { ScenarioPreset } from '../../../domain/types';
+import React, { useMemo } from 'react';
+import Plot from 'react-plotly.js';
+import type { Data, Layout } from 'plotly.js';
+import type {
+  ActiveAxisLabels,
+  ActiveSnapshotAtEpoch,
+  AnalyticalOptimum,
+  DataPoint,
+} from '../../../domain/types';
+import { isFiniteNumber } from '../../../shared/utils/mathGuards';
 
-interface PresetSelectorModalProps {
-  isOpen: boolean;
-  presets: ScenarioPreset[];
-  selectedPresetId: string | null;
-  onClose: () => void;
-  onSelectPreset: (preset: ScenarioPreset) => void;
+interface RegressionPlot2DProps {
+  points: DataPoint[];
+  optimum: AnalyticalOptimum | null;
+  activeSnapshots: ActiveSnapshotAtEpoch[];
+  axisLabels: ActiveAxisLabels;
+  currentEpoch: number;
 }
 
-export const PresetSelectorModal: React.FC<PresetSelectorModalProps> = ({
-  isOpen,
-  presets,
-  selectedPresetId,
-  onClose,
-  onSelectPreset,
+const TRAJECTORY_COLORS = ['#38bdf8', '#f43f5e', '#a855f7'];
+
+export const RegressionPlot2D: React.FC<RegressionPlot2DProps> = ({
+  points,
+  optimum,
+  activeSnapshots,
+  axisLabels,
+  currentEpoch,
 }) => {
-  if (!isOpen) return null;
+  const { xMin, xMax } = useMemo(() => {
+    if (points.length === 0) return { xMin: 0, xMax: 10 };
+    let minVal = points[0].x;
+    let maxVal = points[0].x;
+    for (const p of points) {
+      if (p.x < minVal) minVal = p.x;
+      if (p.x > maxVal) maxVal = p.x;
+    }
+    const pad = Math.max((maxVal - minVal) * 0.05, 0.2);
+    return { xMin: minVal - pad, xMax: maxVal + pad };
+  }, [points]);
+
+  const traces: Data[] = useMemo(() => {
+    const list: Data[] = [];
+
+    // 1. Puntos del dataset
+    list.push({
+      type: 'scatter',
+      mode: 'markers',
+      name: 'Datos observados',
+      x: points.map((p) => p.x),
+      y: points.map((p) => p.y),
+      marker: {
+        color: '#94a3b8',
+        size: 7,
+        opacity: 0.78,
+        line: { color: '#0f172a', width: 1 },
+      },
+    });
+
+    // 2. Recta óptima analítica (OLS)
+    if (
+      optimum &&
+      isFiniteNumber(optimum.w_opt) &&
+      isFiniteNumber(optimum.b_opt)
+    ) {
+      list.push({
+        type: 'scatter',
+        mode: 'lines',
+        name: `Óptimo OLS (w*=${optimum.w_opt.toFixed(2)}, b*=${optimum.b_opt.toFixed(2)})`,
+        x: [xMin, xMax],
+        y: [
+          optimum.w_opt * xMin + optimum.b_opt,
+          optimum.w_opt * xMax + optimum.b_opt,
+        ],
+        line: {
+          color: '#10b981',
+          width: 2.5,
+          dash: 'dash',
+        },
+      });
+    }
+
+    // 3. Recta de cada trayectoria en época t
+    activeSnapshots.forEach((item, idx) => {
+      const color = TRAJECTORY_COLORS[idx % TRAJECTORY_COLORS.length];
+      const { w, b } = item.snapshot;
+      const isDrawable =
+        item.isFiniteValues &&
+        !item.isDivergedAtOrBeforeEpoch &&
+        Math.abs(w) < 1e5 &&
+        Math.abs(b) < 1e5;
+
+      if (!isDrawable) return;
+
+      list.push({
+        type: 'scatter',
+        mode: 'lines',
+        name: `${item.label} (t=${item.epochIndexUsed})`,
+        x: [xMin, xMax],
+        y: [w * xMin + b, w * xMax + b],
+        line: {
+          color,
+          width: 3,
+        },
+      });
+    });
+
+    return list;
+  }, [points, optimum, activeSnapshots, xMin, xMax]);
+
+  const layout: Partial<Layout> = useMemo(
+    () => ({
+      autosize: true,
+      height: 360,
+      margin: { l: 56, r: 20, t: 36, b: 48 },
+      paper_bgcolor: 'rgba(0,0,0,0)',
+      plot_bgcolor: 'rgba(15,23,42,0.55)',
+      font: { color: '#cbd5e1', size: 11 },
+      title: {
+        text: `Ajuste Lineal ŷ = w·x + b (Época t = ${currentEpoch})`,
+        font: { size: 13, color: '#f8fafc' },
+      },
+      xaxis: {
+        title: {
+          text: `${axisLabels.xLabel}${axisLabels.xUnit ? ` (${axisLabels.xUnit})` : ''}`,
+        },
+        gridcolor: '#1e293b',
+        zerolinecolor: '#334155',
+      },
+      yaxis: {
+        title: {
+          text: `${axisLabels.yLabel}${axisLabels.yUnit ? ` (${axisLabels.yUnit})` : ''}`,
+        },
+        gridcolor: '#1e293b',
+        zerolinecolor: '#334155',
+      },
+      legend: {
+        orientation: 'h',
+        y: -0.22,
+        font: { size: 10 },
+      },
+    }),
+    [axisLabels, currentEpoch]
+  );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-2xl rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-          <div className="flex items-center gap-2">
-            <Layers className="h-4 w-4 text-indigo-400" />
-            <h2 className="text-sm font-semibold text-white">
-              Seleccionar Escenario Preconfigurado (/api/v1/presets)
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar selector de escenarios"
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-1">
-          {presets.map((preset) => {
-            const isSelected = preset.id === selectedPresetId;
-            return (
-              <div
-                key={preset.id}
-                className={`rounded-xl border p-4 transition ${
-                  isSelected
-                    ? 'border-indigo-500/60 bg-indigo-500/10'
-                    : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
-                }`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-semibold text-white">
-                        {preset.name}
-                      </h3>
-                      {isSelected && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/20 px-2 py-0.5 text-[11px] font-medium text-indigo-300">
-                          <CheckCircle2 className="h-3 w-3" />
-                          Activo
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-slate-400">
-                      {preset.description}
-                    </p>
-                    <div className="pt-1 flex flex-wrap gap-2 font-mono text-[11px] text-slate-300">
-                      <span>N={preset.default_dataset_params.n_samples}</span>
-                      <span>·</span>
-                      <span>
-                        w_real={preset.default_dataset_params.true_w}, b_real=
-                        {preset.default_dataset_params.true_b}
-                      </span>
-                      <span>·</span>
-                      <span>σ={preset.default_dataset_params.noise_std}</span>
-                      <span>·</span>
-                      <span>
-                        (w₀, b₀)=({preset.default_initial_params.initial_w},{' '}
-                        {preset.default_initial_params.initial_b})
-                      </span>
-                      <span>·</span>
-                      <span>T={preset.default_initial_params.epochs}</span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onSelectPreset(preset)}
-                    className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 transition"
-                  >
-                    Cargar escenario
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-3">
+      <Plot
+        data={traces}
+        layout={layout}
+        useResizeHandler
+        style={{ width: '100%', height: '360px' }}
+        config={{ displayModeBar: false, responsive: true }}
+      />
     </div>
   );
 };

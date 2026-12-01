@@ -1,14 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
-import {
-  ActiveSnapshotAtEpoch,
-  PlaybackSpeed,
-} from '../../../domain/types';
+import { useCallback, useEffect, useMemo, useRef } from 'react'; import type { ActiveSnapshotAtEpoch, PlaybackSpeed, } from '../../../domain/types';
 import { useLabStore } from '../../../store/useLabStore';
-import {
-  clampEpoch,
-  getMaxEpochAcrossResults,
-  getSnapshotAtEpoch,
-} from '../../../shared/utils/mathGuards';
+import { clampEpoch, getMaxEpochAcrossResults, getSnapshotAtEpoch, } from '../../../shared/utils/mathGuards';
 
 const BASE_EPOCHS_PER_SECOND = 24;
 
