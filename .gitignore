@@ -23,3 +23,14 @@ dist/
 .DS_Store
 .vscode/
 .idea/
+
+# LaTeX build intermediates
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
