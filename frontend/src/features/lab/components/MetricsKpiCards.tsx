@@ -1,7 +1,13 @@
 import React from 'react';
-import { Compass, Gauge, Sigma, Target } from 'lucide-react'; import type { ActiveSnapshotAtEpoch, AnalyticalOptimum, TrajectoryResult, } from '../../../domain/types';
-import { formatMetric } from '../../../shared/utils/mathGuards';
+import { Compass, Gauge, Sigma, Target } from 'lucide-react';
+import type {
+  ActiveSnapshotAtEpoch,
+  AnalyticalOptimum,
+  TrajectoryResult,
+} from '../../../domain/types';
+import { formatMetric, isFiniteNumber } from '../../../shared/utils/mathGuards';
 import { StatusBadge } from '../../../shared/components/StatusBadge';
+import { getTrajectoryColor } from '../../../shared/constants/colors';
 
 interface MetricsKpiCardsProps {
   optimum: AnalyticalOptimum | null;
@@ -9,6 +15,7 @@ interface MetricsKpiCardsProps {
   maxEpoch: number;
   results: TrajectoryResult[];
   activeSnapshots: ActiveSnapshotAtEpoch[];
+  isLoading?: boolean;
 }
 
 export const MetricsKpiCards: React.FC<MetricsKpiCardsProps> = ({
@@ -17,6 +24,7 @@ export const MetricsKpiCards: React.FC<MetricsKpiCardsProps> = ({
   maxEpoch,
   results,
   activeSnapshots,
+  isLoading = false,
 }) => {
   const divergedCount = results.filter((r) => r.status === 'diverged').length;
 
@@ -30,10 +38,10 @@ export const MetricsKpiCards: React.FC<MetricsKpiCardsProps> = ({
             <Target className="h-4 w-4 text-emerald-400" />
           </div>
           <div className="mt-1.5 font-mono text-sm font-semibold text-white">
-            w* = {optimum ? formatMetric(optimum.w_opt, 4) : '—'}
+            w* = {optimum ? formatMetric(optimum.w_opt, 4) : isLoading ? '...' : '—'}
           </div>
           <div className="font-mono text-xs text-slate-400">
-            b* = {optimum ? formatMetric(optimum.b_opt, 4) : '—'}
+            b* = {optimum ? formatMetric(optimum.b_opt, 4) : isLoading ? '...' : '—'}
           </div>
         </div>
 
@@ -43,7 +51,7 @@ export const MetricsKpiCards: React.FC<MetricsKpiCardsProps> = ({
             <Sigma className="h-4 w-4 text-indigo-400" />
           </div>
           <div className="mt-1.5 font-mono text-sm font-semibold text-white">
-            {optimum ? formatMetric(optimum.min_loss, 4) : '—'}
+            {optimum ? formatMetric(optimum.min_loss, 4) : isLoading ? '...' : '—'}
           </div>
           <div className="text-xs text-slate-400">Mínimo cuadrático medio</div>
         </div>
@@ -70,7 +78,13 @@ export const MetricsKpiCards: React.FC<MetricsKpiCardsProps> = ({
             <Compass className="h-4 w-4 text-rose-400" />
           </div>
           <div className="mt-1.5 font-mono text-sm font-semibold text-white">
-            {divergedCount > 0 ? `${divergedCount} divergente(s)` : 'Estable'}
+            {results.length === 0
+              ? isLoading
+                ? 'Calculando...'
+                : 'Sin datos'
+              : divergedCount > 0
+                ? `${divergedCount} divergente(s)`
+                : 'Estable'}
           </div>
           <div className="text-xs text-slate-400">
             Corte automático en L &gt; 1e9 o NaN/Inf
@@ -81,10 +95,21 @@ export const MetricsKpiCards: React.FC<MetricsKpiCardsProps> = ({
       {/* Tarjetas por trayectoria en la época activa t */}
       {activeSnapshots.length > 0 && (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          {activeSnapshots.map((item) => {
+          {activeSnapshots.map((item, idx) => {
             const matchingResult = results.find(
               (r) => r.experiment_id === item.experimentId
             );
+            const swatchColor = getTrajectoryColor(idx);
+            const liveDistance =
+              optimum &&
+              isFiniteNumber(item.snapshot.w) &&
+              isFiniteNumber(item.snapshot.b)
+                ? Math.hypot(
+                    item.snapshot.w - optimum.w_opt,
+                    item.snapshot.b - optimum.b_opt
+                  )
+                : matchingResult?.distance_to_optimum;
+
             return (
               <div
                 key={item.experimentId}
@@ -95,9 +120,16 @@ export const MetricsKpiCards: React.FC<MetricsKpiCardsProps> = ({
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <h3 className="text-xs font-semibold text-white">
-                    {item.label}
-                  </h3>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: swatchColor }}
+                      aria-hidden="true"
+                    />
+                    <h3 className="text-xs font-semibold text-white">
+                      {item.label}
+                    </h3>
+                  </div>
                   <StatusBadge
                     status={item.status}
                     divergenceEpoch={item.divergenceEpoch}
@@ -107,13 +139,17 @@ export const MetricsKpiCards: React.FC<MetricsKpiCardsProps> = ({
 
                 <div className="mt-2.5 grid grid-cols-2 gap-2 font-mono text-xs">
                   <div>
-                    <span className="text-[11px] text-slate-400 block">w(t)</span>
+                    <span className="text-[11px] text-slate-400 block">
+                      w(t)
+                    </span>
                     <span className="text-slate-100">
                       {formatMetric(item.snapshot.w, 4)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[11px] text-slate-400 block">b(t)</span>
+                    <span className="text-[11px] text-slate-400 block">
+                      b(t)
+                    </span>
                     <span className="text-slate-100">
                       {formatMetric(item.snapshot.b, 4)}
                     </span>
@@ -132,6 +168,14 @@ export const MetricsKpiCards: React.FC<MetricsKpiCardsProps> = ({
                     </span>
                     <span className="text-slate-100">
                       {formatMetric(item.snapshot.grad_norm, 4)}
+                    </span>
+                  </div>
+                  <div className="col-span-2 border-t border-slate-800/80 pt-1.5 flex items-center justify-between">
+                    <span className="text-[11px] text-slate-400">
+                      Dist. al óptimo ||θ(t) - θ*||
+                    </span>
+                    <span className="text-slate-100">
+                      {formatMetric(liveDistance, 4)}
                     </span>
                   </div>
                 </div>

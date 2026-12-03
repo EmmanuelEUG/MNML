@@ -6,44 +6,74 @@ import type {
   TrajectoryResult,
 } from '../../../domain/types';
 import { isFiniteNumber } from '../../../shared/utils/mathGuards';
+import { getTrajectoryColor } from '../../../shared/constants/colors';
 
 interface LossCurvePlotProps {
   results: TrajectoryResult[];
   optimum: AnalyticalOptimum | null;
   currentEpoch: number;
+  isLoading?: boolean;
 }
-
-const TRAJECTORY_COLORS = ['#38bdf8', '#f43f5e', '#a855f7'];
 
 export const LossCurvePlot: React.FC<LossCurvePlotProps> = ({
   results,
   optimum,
   currentEpoch,
+  isLoading = false,
 }) => {
   const [useLogScale, setUseLogScale] = useState<boolean>(true);
 
+  const maxEpoch = useMemo(() => {
+    let maxVal = 0;
+    for (const traj of results) {
+      const last = traj.history[traj.history.length - 1]?.epoch ?? 0;
+      if (last > maxVal) maxVal = last;
+    }
+    return maxVal;
+  }, [results]);
+
   const traces: Data[] = useMemo(() => {
     const list: Data[] = [];
+    if (results.length === 0) return list;
 
     results.forEach((traj, idx) => {
-      const color = TRAJECTORY_COLORS[idx % TRAJECTORY_COLORS.length];
+      const color = getTrajectoryColor(idx);
       const validHistory = traj.history.filter(
-        (snap) => isFiniteNumber(snap.loss) && snap.loss > 0
+        (snap) =>
+          isFiniteNumber(snap.loss) && (useLogScale ? snap.loss > 0 : snap.loss >= 0)
       );
 
       if (validHistory.length === 0) return;
+
+      // Referencia tenue completa para mantener contexto visual del experimento
+      list.push({
+        type: 'scatter',
+        mode: 'lines',
+        name: `${traj.label} (referencia)`,
+        showlegend: false,
+        x: validHistory.map((s) => s.epoch),
+        y: validHistory.map((s) => s.loss),
+        line: { color, width: 1.2, dash: 'dot' },
+        opacity: 0.28,
+        hoverinfo: 'skip',
+      });
+
+      // Curva progresiva sincronizada hasta currentEpoch
+      const progressHistory = validHistory.filter(
+        (snap) => snap.epoch <= currentEpoch
+      );
+      if (progressHistory.length === 0) return;
 
       list.push({
         type: 'scatter',
         mode: 'lines',
         name: traj.label,
-        x: validHistory.map((s) => s.epoch),
-        y: validHistory.map((s) => s.loss),
+        x: progressHistory.map((s) => s.epoch),
+        y: progressHistory.map((s) => s.loss),
         line: { color, width: 2.5 },
       });
 
-      const activeIdx = Math.min(currentEpoch, validHistory.length - 1);
-      const activePoint = validHistory[activeIdx];
+      const activePoint = progressHistory[progressHistory.length - 1];
       if (activePoint) {
         list.push({
           type: 'scatter',
@@ -61,26 +91,23 @@ export const LossCurvePlot: React.FC<LossCurvePlotProps> = ({
       }
     });
 
-    if (optimum && isFiniteNumber(optimum.min_loss) && optimum.min_loss > 0) {
-      let maxEpoch = 10;
-      for (const traj of results) {
-        if (traj.history.length > maxEpoch) {
-          maxEpoch = traj.history.length - 1;
-        }
-      }
-
+    if (
+      optimum &&
+      isFiniteNumber(optimum.min_loss) &&
+      (useLogScale ? optimum.min_loss > 0 : optimum.min_loss >= 0)
+    ) {
       list.push({
         type: 'scatter',
         mode: 'lines',
         name: `Cota mínima OLS (${optimum.min_loss.toFixed(3)})`,
-        x: [0, maxEpoch],
+        x: [0, Math.max(1, maxEpoch)],
         y: [optimum.min_loss, optimum.min_loss],
         line: { color: '#10b981', width: 1.8, dash: 'dot' },
       });
     }
 
     return list;
-  }, [results, optimum, currentEpoch]);
+  }, [results, optimum, currentEpoch, useLogScale, maxEpoch]);
 
   const layout: Partial<Layout> = useMemo(
     () => ({
@@ -96,6 +123,7 @@ export const LossCurvePlot: React.FC<LossCurvePlotProps> = ({
       },
       xaxis: {
         title: { text: 'Época (t)' },
+        range: [0, Math.max(1, maxEpoch)],
         gridcolor: '#1e293b',
       },
       yaxis: {
@@ -125,7 +153,7 @@ export const LossCurvePlot: React.FC<LossCurvePlotProps> = ({
         font: { size: 10 },
       },
     }),
-    [currentEpoch, useLogScale]
+    [currentEpoch, useLogScale, maxEpoch]
   );
 
   return (
@@ -155,13 +183,21 @@ export const LossCurvePlot: React.FC<LossCurvePlotProps> = ({
         </button>
       </div>
 
-      <Plot
-        data={traces}
-        layout={layout}
-        useResizeHandler
-        style={{ width: '100%', height: '280px' }}
-        config={{ displayModeBar: false, responsive: true }}
-      />
+      {results.length === 0 ? (
+        <div className="flex h-[280px] items-center justify-center text-xs text-slate-400">
+          {isLoading
+            ? 'Entrenando trayectorias en la API...'
+            : 'Sin resultados de simulación disponibles.'}
+        </div>
+      ) : (
+        <Plot
+          data={traces}
+          layout={layout}
+          useResizeHandler
+          style={{ width: '100%', height: '280px' }}
+          config={{ displayModeBar: false, responsive: true }}
+        />
+      )}
     </div>
   );
 };

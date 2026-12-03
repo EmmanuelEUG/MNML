@@ -8,35 +8,46 @@ import type {
   TrajectoryResult,
 } from '../../../domain/types';
 import { isFiniteNumber } from '../../../shared/utils/mathGuards';
+import { getTrajectoryColor } from '../../../shared/constants/colors';
 
 interface LossLandscapePlotProps {
   lossSurface: LossSurfaceResponse | null;
   results: TrajectoryResult[];
   optimum: AnalyticalOptimum | null;
-  initialW: number;
-  initialB: number;
   currentEpoch: number;
   viewMode: LandscapeViewMode;
   onChangeViewMode: (mode: LandscapeViewMode) => void;
+  isLoading?: boolean;
 }
-
-const TRAJECTORY_COLORS = ['#38bdf8', '#f43f5e', '#a855f7'];
 
 export const LossLandscapePlot: React.FC<LossLandscapePlotProps> = ({
   lossSurface,
   results,
   optimum,
-  initialW,
-  initialB,
   currentEpoch,
   viewMode,
   onChangeViewMode,
+  isLoading = false,
 }) => {
+  const gridBounds = useMemo(() => {
+    if (!lossSurface || lossSurface.w_axis.length === 0 || lossSurface.b_axis.length === 0) {
+      return null;
+    }
+    const wMin = lossSurface.w_axis[0];
+    const wMax = lossSurface.w_axis[lossSurface.w_axis.length - 1];
+    const bMin = lossSurface.b_axis[0];
+    const bMax = lossSurface.b_axis[lossSurface.b_axis.length - 1];
+    return { wMin, wMax, bMin, bMax };
+  }, [lossSurface]);
+
   const traces: Data[] = useMemo(() => {
     const list: Data[] = [];
-    if (!lossSurface) return list;
+    if (!lossSurface || !gridBounds) return list;
 
-    const { w_axis, b_axis, loss_matrix } = lossSurface;
+    const { w_axis, b_axis, loss_matrix, max_loss_in_grid } = lossSurface;
+    const zCeiling = Math.max(max_loss_in_grid * 1.35, 1.0);
+    const wMargin = (gridBounds.wMax - gridBounds.wMin) * 0.25;
+    const bMargin = (gridBounds.bMax - gridBounds.bMin) * 0.25;
 
     // 1. Superficie 3D o Contorno 2D
     if (viewMode === 'surface3d') {
@@ -69,17 +80,21 @@ export const LossLandscapePlot: React.FC<LossLandscapePlotProps> = ({
       });
     }
 
-    // 2. Punto inicial común (w0, b0)
-    if (isFiniteNumber(initialW) && isFiniteNumber(initialB)) {
+    // 2. Punto inicial común real (desde la época 0 de la simulación activa)
+    const simulatedStart = results[0]?.history[0];
+    if (
+      simulatedStart &&
+      isFiniteNumber(simulatedStart.w) &&
+      isFiniteNumber(simulatedStart.b)
+    ) {
       if (viewMode === 'surface3d') {
-        const initLoss = results[0]?.history[0]?.loss ?? lossSurface.max_loss_in_grid;
         list.push({
           type: 'scatter3d',
           mode: 'markers',
           name: 'Inicio (w₀, b₀)',
-          x: [initialW],
-          y: [initialB],
-          z: [initLoss],
+          x: [simulatedStart.w],
+          y: [simulatedStart.b],
+          z: [Math.min(simulatedStart.loss, zCeiling)],
           marker: { color: '#facc15', size: 6, symbol: 'diamond' },
         });
       } else {
@@ -87,8 +102,8 @@ export const LossLandscapePlot: React.FC<LossLandscapePlotProps> = ({
           type: 'scatter',
           mode: 'markers',
           name: 'Inicio (w₀, b₀)',
-          x: [initialW],
-          y: [initialB],
+          x: [simulatedStart.w],
+          y: [simulatedStart.b],
           marker: {
             color: '#facc15',
             size: 10,
@@ -132,19 +147,21 @@ export const LossLandscapePlot: React.FC<LossLandscapePlotProps> = ({
       }
     }
 
-    // 4. Trayectorias animadas hasta currentEpoch (filtrando pasos divergidos extremos)
+    // 4. Trayectorias animadas hasta currentEpoch (evitando deformar la escala por pasos divergidos)
     results.forEach((traj, idx) => {
-      const color = TRAJECTORY_COLORS[idx % TRAJECTORY_COLORS.length];
-      const maxIdx = Math.min(currentEpoch, Math.max(0, traj.history.length - 1));
-      const slice = traj.history
-        .slice(0, maxIdx + 1)
-        .filter(
-          (snap) =>
-            isFiniteNumber(snap.w) &&
-            isFiniteNumber(snap.b) &&
-            isFiniteNumber(snap.loss) &&
-            snap.loss <= 1e7
-        );
+      const color = getTrajectoryColor(idx);
+      const slice = traj.history.filter(
+        (snap) =>
+          snap.epoch <= currentEpoch &&
+          isFiniteNumber(snap.w) &&
+          isFiniteNumber(snap.b) &&
+          isFiniteNumber(snap.loss) &&
+          snap.loss <= zCeiling &&
+          snap.w >= gridBounds.wMin - wMargin &&
+          snap.w <= gridBounds.wMax + wMargin &&
+          snap.b >= gridBounds.bMin - bMargin &&
+          snap.b <= gridBounds.bMax + bMargin
+      );
 
       if (slice.length === 0) return;
 
@@ -188,7 +205,7 @@ export const LossLandscapePlot: React.FC<LossLandscapePlotProps> = ({
     });
 
     return list;
-  }, [lossSurface, results, optimum, initialW, initialB, currentEpoch, viewMode]);
+  }, [lossSurface, gridBounds, results, optimum, currentEpoch, viewMode]);
 
   const layout: Partial<Layout> = useMemo(
     () => ({
@@ -210,10 +227,12 @@ export const LossLandscapePlot: React.FC<LossLandscapePlotProps> = ({
       },
       xaxis: {
         title: { text: 'Peso (w)' },
+        range: gridBounds ? [gridBounds.wMin, gridBounds.wMax] : undefined,
         gridcolor: '#1e293b',
       },
       yaxis: {
         title: { text: 'Sesgo (b)' },
+        range: gridBounds ? [gridBounds.bMin, gridBounds.bMax] : undefined,
         gridcolor: '#1e293b',
       },
       scene: {
@@ -227,7 +246,7 @@ export const LossLandscapePlot: React.FC<LossLandscapePlotProps> = ({
         font: { size: 10 },
       },
     }),
-    [viewMode]
+    [viewMode, gridBounds]
   );
 
   return (
@@ -257,13 +276,21 @@ export const LossLandscapePlot: React.FC<LossLandscapePlotProps> = ({
         </button>
       </div>
 
-      <Plot
-        data={traces}
-        layout={layout}
-        useResizeHandler
-        style={{ width: '100%', height: '360px' }}
-        config={{ displayModeBar: false, responsive: true }}
-      />
+      {!lossSurface ? (
+        <div className="flex h-[360px] items-center justify-center text-xs text-slate-400">
+          {isLoading
+            ? 'Calculando superficie de pérdida L(w, b) desde la API...'
+            : 'Sin superficie de pérdida cargada.'}
+        </div>
+      ) : (
+        <Plot
+          data={traces}
+          layout={layout}
+          useResizeHandler
+          style={{ width: '100%', height: '360px' }}
+          config={{ displayModeBar: false, responsive: true }}
+        />
+      )}
     </div>
   );
 };

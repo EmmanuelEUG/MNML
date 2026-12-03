@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useLabViewModel } from './features/lab/viewmodels/useLabViewModel';
 import { usePlaybackViewModel } from './features/lab/viewmodels/usePlaybackViewModel';
 import { HeaderBar } from './features/lab/components/HeaderBar';
@@ -14,15 +14,15 @@ import { ErrorBanner } from './shared/components/ErrorBanner';
 export function App() {
   const lab = useLabViewModel();
   const playback = usePlaybackViewModel();
+  const didInitRef = useRef(false);
+
+  const { initializeLab } = lab;
 
   useEffect(() => {
-    void lab.checkHealth().then((online) => {
-      if (online) {
-        void lab.loadPresets();
-      }
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (didInitRef.current) return;
+    didInitRef.current = true;
+    void initializeLab();
+  }, [initializeLab]);
 
   const selectedPresetName = useMemo(() => {
     const found = lab.presets.find((p) => p.id === lab.selectedPresetId);
@@ -33,15 +33,24 @@ export function App() {
   const optimum = lab.dataset?.analytical_optimum ?? null;
   const results = lab.simulation?.results ?? [];
 
+  const handleRetry = () => {
+    if (!lab.dataset || lab.presets.length === 0) {
+      void lab.initializeLab();
+      return;
+    }
+    void lab.runSimulation();
+  };
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       <HeaderBar
         backendStatus={lab.backendStatus}
-        useMockFallback={lab.useMockFallback}
+        isInitializing={lab.isInitializing}
         selectedPresetName={selectedPresetName}
+        hasPresets={lab.presets.length > 0}
         onOpenPresets={() => lab.setPresetModalOpen(true)}
         onCheckHealth={() => void lab.checkHealth()}
-        onResetDemo={lab.resetToDefaultDemo}
+        onResetDemo={() => void lab.resetToDefaultDemo()}
       />
 
       <PresetSelectorModal
@@ -56,7 +65,7 @@ export function App() {
         <ErrorBanner
           error={lab.error}
           onDismiss={lab.clearError}
-          onRetry={() => void lab.runSimulation()}
+          onRetry={handleRetry}
         />
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -68,6 +77,7 @@ export function App() {
               initialB={lab.initialB}
               epochs={lab.epochs}
               experiments={lab.experiments}
+              isInitializing={lab.isInitializing}
               isGeneratingDataset={lab.isGeneratingDataset}
               isTraining={lab.isTraining}
               onUpdateDatasetParams={lab.updateDatasetParams}
@@ -88,6 +98,7 @@ export function App() {
               maxEpoch={playback.maxEpoch}
               results={results}
               activeSnapshots={playback.activeSnapshots}
+              isLoading={lab.isInitializing || lab.isTraining}
             />
 
             <PlaybackTimelineBar
@@ -111,17 +122,17 @@ export function App() {
                 activeSnapshots={playback.activeSnapshots}
                 axisLabels={lab.axisLabels}
                 currentEpoch={playback.currentEpoch}
+                isLoading={lab.isInitializing || lab.isGeneratingDataset}
               />
 
               <LossLandscapePlot
                 lossSurface={lab.lossSurface}
                 results={results}
                 optimum={optimum}
-                initialW={lab.initialW}
-                initialB={lab.initialB}
                 currentEpoch={playback.currentEpoch}
                 viewMode={lab.landscapeViewMode}
                 onChangeViewMode={lab.setLandscapeViewMode}
+                isLoading={lab.isInitializing || lab.isLoadingSurface}
               />
             </div>
 
@@ -129,6 +140,7 @@ export function App() {
               results={results}
               optimum={optimum}
               currentEpoch={playback.currentEpoch}
+              isLoading={lab.isInitializing || lab.isTraining}
             />
           </div>
         </div>

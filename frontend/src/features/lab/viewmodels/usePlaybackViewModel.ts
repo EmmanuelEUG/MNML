@@ -104,7 +104,7 @@ export function usePlaybackViewModel() {
   const stepBackward = useCallback(() => {
     setIsPlaying(false);
     setCurrentEpoch(clampEpoch(safeCurrentEpoch - 1, maxEpoch));
-  }, [safeCurrentEpoch, setCurrentEpoch, setIsPlaying]);
+  }, [maxEpoch, safeCurrentEpoch, setCurrentEpoch, setIsPlaying]);
 
   const jumpToStart = useCallback(() => {
     setIsPlaying(false);
@@ -123,9 +123,11 @@ export function usePlaybackViewModel() {
     [setPlaybackSpeed]
   );
 
+  const simulationResults = simulation?.results;
+
   const activeSnapshots: ActiveSnapshotAtEpoch[] = useMemo(() => {
-    if (!simulation?.results) return [];
-    return simulation.results.map((traj) => {
+    if (!simulationResults) return [];
+    return simulationResults.map((traj) => {
       const resolved = getSnapshotAtEpoch(traj, safeCurrentEpoch);
       return {
         experimentId: traj.experiment_id,
@@ -138,7 +140,7 @@ export function usePlaybackViewModel() {
         isFiniteValues: resolved.isFiniteValues,
       };
     });
-  }, [simulation?.results, safeCurrentEpoch]);
+  }, [simulationResults, safeCurrentEpoch]);
 
   return {
     currentEpoch: safeCurrentEpoch,

@@ -1,79 +1,51 @@
-import { create } from 'zustand'; import type { ActiveAxisLabels, AppError, BackendConnectionStatus, DatasetGenerateRequest, DatasetGenerateResponse, ExperimentConfig, LandscapeViewMode, LossSurfaceResponse, PlaybackSpeed, ScenarioPreset, TrainSimulationResponse, } from '../domain/types';
-import { generateMockDataset, generateMockLossSurface, MOCK_PRESETS, runMockSimulation, } from '../data/mockLabData';
-
-const initialPreset = MOCK_PRESETS[0];
-const initialDataset = generateMockDataset(initialPreset.default_dataset_params);
-const initialSimulation = runMockSimulation(
-  {
-    points: initialDataset.points,
-    initial_w: initialPreset.default_initial_params.initial_w,
-    initial_b: initialPreset.default_initial_params.initial_b,
-    epochs: initialPreset.default_initial_params.epochs,
-    experiments: initialPreset.recommended_experiments.slice(0, 3),
-  },
-  initialDataset.analytical_optimum
-);
-
-function computeBoundsWithMargin(
-  dataset: DatasetGenerateResponse,
-  initialW: number,
-  initialB: number
-): {
-  w_min: number;
-  w_max: number;
-  b_min: number;
-  b_max: number;
-} {
-  const wOpt = dataset.analytical_optimum.w_opt;
-  const bOpt = dataset.analytical_optimum.b_opt;
-
-  const wValues = [initialW, wOpt].filter((v) => Number.isFinite(v));
-  const bValues = [initialB, bOpt].filter((v) => Number.isFinite(v));
-
-  const minWBase = wValues.length > 0 ? Math.min(...wValues) : -10;
-  const maxWBase = wValues.length > 0 ? Math.max(...wValues) : 10;
-  const spanW = Math.max(maxWBase - minWBase, 2.0);
-  const marginW = spanW * 0.2;
-
-  const minBBase = bValues.length > 0 ? Math.min(...bValues) : -20;
-  const maxBBase = bValues.length > 0 ? Math.max(...bValues) : 50;
-  const spanB = Math.max(maxBBase - minBBase, 5.0);
-  const marginB = spanB * 0.2;
-
-  return {
-    w_min: Number((minWBase - marginW).toFixed(4)),
-    w_max: Number((maxWBase + marginW).toFixed(4)),
-    b_min: Number((minBBase - marginB).toFixed(4)),
-    b_max: Number((maxBBase + marginB).toFixed(4)),
-  };
-}
-
-const initialBounds = computeBoundsWithMargin(
-  initialDataset,
-  initialPreset.default_initial_params.initial_w,
-  initialPreset.default_initial_params.initial_b
-);
-
-const initialSurface = generateMockLossSurface({
-  points: initialDataset.points,
-  ...initialBounds,
-  grid_size: 40,
-});
+import { create } from 'zustand';
+import type {
+  ActiveAxisLabels,
+  AppError,
+  BackendConnectionStatus,
+  DatasetGenerateRequest,
+  DatasetGenerateResponse,
+  ExperimentConfig,
+  LandscapeViewMode,
+  LossSurfaceResponse,
+  PlaybackSpeed,
+  ScenarioPreset,
+  TrainSimulationResponse,
+} from '../domain/types';
 
 function computeMaxEpoch(sim: TrainSimulationResponse | null): number {
   if (!sim || sim.results.length === 0) return 0;
-  let maxLen = 0;
+  let maxEpoch = 0;
   for (const traj of sim.results) {
-    if (Array.isArray(traj.history) && traj.history.length > maxLen) {
-      maxLen = traj.history.length;
+    const lastEpoch = traj.history[traj.history.length - 1]?.epoch ?? 0;
+    if (lastEpoch > maxEpoch) {
+      maxEpoch = lastEpoch;
     }
   }
-  return Math.max(0, maxLen - 1);
+  return Math.max(0, maxEpoch);
 }
+
+const EMPTY_AXIS_LABELS: ActiveAxisLabels = {
+  xLabel: 'Variable X',
+  yLabel: 'Variable Y',
+  xUnit: '',
+  yUnit: '',
+};
+
+const EMPTY_DATASET_PARAMS: DatasetGenerateRequest = {
+  n_samples: 80,
+  true_w: 2.5,
+  true_b: 15.0,
+  noise_std: 2.0,
+  x_min: 0.0,
+  x_max: 10.0,
+  seed: 42,
+};
 
 export interface LabStoreState {
   // Conexión y catálogo
   backendStatus: BackendConnectionStatus;
+  isInitializing: boolean;
   presets: ScenarioPreset[];
   selectedPresetId: string | null;
   isPresetModalOpen: boolean;
@@ -104,16 +76,15 @@ export interface LabStoreState {
 
   // Errores de red / API / validación
   error: AppError | null;
-  useMockFallback: boolean;
 
   // Acciones mutadoras inmutables
   setBackendStatus: (status: BackendConnectionStatus) => void;
-  setUseMockFallback: (enabled: boolean) => void;
+  setIsInitializing: (loading: boolean) => void;
   setPresets: (presets: ScenarioPreset[]) => void;
   setPresetModalOpen: (isOpen: boolean) => void;
-  applyPreset: (preset: ScenarioPreset) => void;
+  applyPresetParams: (preset: ScenarioPreset) => void;
   updateDatasetParams: (patch: Partial<DatasetGenerateRequest>) => void;
-  setDataset: (dataset: DatasetGenerateResponse) => void;
+  setDataset: (dataset: DatasetGenerateResponse | null) => void;
   setIsGeneratingDataset: (loading: boolean) => void;
   updateInitialParams: (
     patch: Partial<{ initialW: number; initialB: number; epochs: number }>
@@ -121,9 +92,12 @@ export interface LabStoreState {
   setExperiments: (experiments: ExperimentConfig[]) => void;
   upsertExperiment: (experiment: ExperimentConfig) => void;
   removeExperiment: (experimentId: string) => void;
-  setSimulation: (simulation: TrainSimulationResponse) => void;
+  setSimulation: (
+    simulation: TrainSimulationResponse | null,
+    options?: { jumpToEnd?: boolean }
+  ) => void;
   setIsTraining: (loading: boolean) => void;
-  setLossSurface: (surface: LossSurfaceResponse) => void;
+  setLossSurface: (surface: LossSurfaceResponse | null) => void;
   setIsLoadingSurface: (loading: boolean) => void;
   setLandscapeViewMode: (mode: LandscapeViewMode) => void;
   setCurrentEpoch: (epoch: number) => void;
@@ -131,100 +105,61 @@ export interface LabStoreState {
   setPlaybackSpeed: (speed: PlaybackSpeed) => void;
   setError: (error: AppError | null) => void;
   clearError: () => void;
-  resetToDefaultDemo: () => void;
 }
 
 export const useLabStore = create<LabStoreState>((set) => ({
   backendStatus: 'idle',
-  presets: MOCK_PRESETS,
-  selectedPresetId: initialPreset.id,
+  isInitializing: true,
+  presets: [],
+  selectedPresetId: null,
   isPresetModalOpen: false,
-  axisLabels: {
-    xLabel: initialPreset.x_label,
-    yLabel: initialPreset.y_label,
-    xUnit: initialPreset.x_unit,
-    yUnit: initialPreset.y_unit,
-  },
+  axisLabels: { ...EMPTY_AXIS_LABELS },
 
-  datasetParams: { ...initialPreset.default_dataset_params },
-  dataset: initialDataset,
+  datasetParams: { ...EMPTY_DATASET_PARAMS },
+  dataset: null,
   isGeneratingDataset: false,
 
-  initialW: initialPreset.default_initial_params.initial_w,
-  initialB: initialPreset.default_initial_params.initial_b,
-  epochs: initialPreset.default_initial_params.epochs,
-  experiments: initialPreset.recommended_experiments.slice(0, 3),
+  initialW: -2.0,
+  initialB: 0.0,
+  epochs: 150,
+  experiments: [],
 
-  simulation: initialSimulation,
-  lossSurface: initialSurface,
+  simulation: null,
+  lossSurface: null,
   isTraining: false,
   isLoadingSurface: false,
   landscapeViewMode: 'contour',
 
-  currentEpoch: computeMaxEpoch(initialSimulation),
+  currentEpoch: 0,
   isPlaying: false,
   playbackSpeed: 1,
 
   error: null,
-  useMockFallback: true,
 
   setBackendStatus: (backendStatus) => set({ backendStatus }),
-  setUseMockFallback: (useMockFallback) => set({ useMockFallback }),
+  setIsInitializing: (isInitializing) => set({ isInitializing }),
   setPresets: (presets) => set({ presets }),
   setPresetModalOpen: (isPresetModalOpen) => set({ isPresetModalOpen }),
 
-  applyPreset: (preset) =>
-    set((state) => {
-      const nextDatasetParams = { ...preset.default_dataset_params };
-      const nextInitialW = preset.default_initial_params.initial_w;
-      const nextInitialB = preset.default_initial_params.initial_b;
-      const nextEpochs = preset.default_initial_params.epochs;
-      const nextExperiments = preset.recommended_experiments.slice(0, 3);
-
-      const nextDataset = generateMockDataset(nextDatasetParams);
-      const nextSimulation = runMockSimulation(
-        {
-          points: nextDataset.points,
-          initial_w: nextInitialW,
-          initial_b: nextInitialB,
-          epochs: nextEpochs,
-          experiments: nextExperiments,
-        },
-        nextDataset.analytical_optimum
-      );
-      const bounds = computeBoundsWithMargin(
-        nextDataset,
-        nextInitialW,
-        nextInitialB
-      );
-      const nextSurface = generateMockLossSurface({
-        points: nextDataset.points,
-        ...bounds,
-        grid_size: 40,
-      });
-
-      return {
-        ...state,
-        selectedPresetId: preset.id,
-        isPresetModalOpen: false,
-        axisLabels: {
-          xLabel: preset.x_label,
-          yLabel: preset.y_label,
-          xUnit: preset.x_unit,
-          yUnit: preset.y_unit,
-        },
-        datasetParams: nextDatasetParams,
-        dataset: nextDataset,
-        initialW: nextInitialW,
-        initialB: nextInitialB,
-        epochs: nextEpochs,
-        experiments: nextExperiments,
-        simulation: nextSimulation,
-        lossSurface: nextSurface,
-        currentEpoch: 0,
-        isPlaying: false,
-        error: null,
-      };
+  applyPresetParams: (preset) =>
+    set({
+      selectedPresetId: preset.id,
+      isPresetModalOpen: false,
+      axisLabels: {
+        xLabel: preset.x_label,
+        yLabel: preset.y_label,
+        xUnit: preset.x_unit,
+        yUnit: preset.y_unit,
+      },
+      datasetParams: { ...preset.default_dataset_params },
+      initialW: preset.default_initial_params.initial_w,
+      initialB: preset.default_initial_params.initial_b,
+      epochs: preset.default_initial_params.epochs,
+      experiments: preset.recommended_experiments
+        .slice(0, 3)
+        .map((exp) => ({ ...exp })),
+      isPlaying: false,
+      error: null,
     }),
 
   updateDatasetParams: (patch) =>
@@ -241,8 +176,7 @@ export const useLabStore = create<LabStoreState>((set) => ({
       error: null,
     }),
 
-  setIsGeneratingDataset: (isGeneratingDataset) =>
-    set({ isGeneratingDataset }),
+  setIsGeneratingDataset: (isGeneratingDataset) => set({ isGeneratingDataset }),
 
   updateInitialParams: (patch) =>
     set((state) => ({
@@ -251,8 +185,7 @@ export const useLabStore = create<LabStoreState>((set) => ({
       epochs: patch.epochs !== undefined ? patch.epochs : state.epochs,
     })),
 
-  setExperiments: (experiments) =>
-    set({ experiments: experiments.slice(0, 3) }),
+  setExperiments: (experiments) => set({ experiments: experiments.slice(0, 3) }),
 
   upsertExperiment: (experiment) =>
     set((state) => {
@@ -282,10 +215,10 @@ export const useLabStore = create<LabStoreState>((set) => ({
       };
     }),
 
-  setSimulation: (simulation) =>
+  setSimulation: (simulation, options) =>
     set({
       simulation,
-      currentEpoch: 0,
+      currentEpoch: options?.jumpToEnd ? computeMaxEpoch(simulation) : 0,
       isPlaying: false,
       error: null,
     }),
@@ -314,35 +247,4 @@ export const useLabStore = create<LabStoreState>((set) => ({
   setError: (error) => set({ error }),
 
   clearError: () => set({ error: null }),
-
-  resetToDefaultDemo: () =>
-    set(() => ({
-      backendStatus: 'idle',
-      presets: MOCK_PRESETS,
-      selectedPresetId: initialPreset.id,
-      isPresetModalOpen: false,
-      axisLabels: {
-        xLabel: initialPreset.x_label,
-        yLabel: initialPreset.y_label,
-        xUnit: initialPreset.x_unit,
-        yUnit: initialPreset.y_unit,
-      },
-      datasetParams: { ...initialPreset.default_dataset_params },
-      dataset: initialDataset,
-      isGeneratingDataset: false,
-      initialW: initialPreset.default_initial_params.initial_w,
-      initialB: initialPreset.default_initial_params.initial_b,
-      epochs: initialPreset.default_initial_params.epochs,
-      experiments: initialPreset.recommended_experiments.slice(0, 3),
-      simulation: initialSimulation,
-      lossSurface: initialSurface,
-      isTraining: false,
-      isLoadingSurface: false,
-      landscapeViewMode: 'contour',
-      currentEpoch: computeMaxEpoch(initialSimulation),
-      isPlaying: false,
-      playbackSpeed: 1,
-      error: null,
-      useMockFallback: true,
-    })),
 }));

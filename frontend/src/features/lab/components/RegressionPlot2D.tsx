@@ -8,6 +8,7 @@ import type {
   DataPoint,
 } from '../../../domain/types';
 import { isFiniteNumber } from '../../../shared/utils/mathGuards';
+import { getTrajectoryColor } from '../../../shared/constants/colors';
 
 interface RegressionPlot2DProps {
   points: DataPoint[];
@@ -15,9 +16,8 @@ interface RegressionPlot2DProps {
   activeSnapshots: ActiveSnapshotAtEpoch[];
   axisLabels: ActiveAxisLabels;
   currentEpoch: number;
+  isLoading?: boolean;
 }
-
-const TRAJECTORY_COLORS = ['#38bdf8', '#f43f5e', '#a855f7'];
 
 export const RegressionPlot2D: React.FC<RegressionPlot2DProps> = ({
   points,
@@ -25,21 +25,35 @@ export const RegressionPlot2D: React.FC<RegressionPlot2DProps> = ({
   activeSnapshots,
   axisLabels,
   currentEpoch,
+  isLoading = false,
 }) => {
-  const { xMin, xMax } = useMemo(() => {
-    if (points.length === 0) return { xMin: 0, xMax: 10 };
-    let minVal = points[0].x;
-    let maxVal = points[0].x;
-    for (const p of points) {
-      if (p.x < minVal) minVal = p.x;
-      if (p.x > maxVal) maxVal = p.x;
+  const { xMin, xMax, yMin, yMax } = useMemo(() => {
+    if (points.length === 0) {
+      return { xMin: 0, xMax: 10, yMin: 0, yMax: 50 };
     }
-    const pad = Math.max((maxVal - minVal) * 0.05, 0.2);
-    return { xMin: minVal - pad, xMax: maxVal + pad };
+    let minX = points[0].x;
+    let maxX = points[0].x;
+    let minY = points[0].y;
+    let maxY = points[0].y;
+    for (const p of points) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const padX = Math.max((maxX - minX) * 0.05, 0.2);
+    const padY = Math.max((maxY - minY) * 0.35, 2.0);
+    return {
+      xMin: minX - padX,
+      xMax: maxX + padX,
+      yMin: minY - padY,
+      yMax: maxY + padY,
+    };
   }, [points]);
 
   const traces: Data[] = useMemo(() => {
     const list: Data[] = [];
+    if (points.length === 0) return list;
 
     // 1. Puntos del dataset
     list.push({
@@ -81,7 +95,7 @@ export const RegressionPlot2D: React.FC<RegressionPlot2DProps> = ({
 
     // 3. Recta de cada trayectoria en época t
     activeSnapshots.forEach((item, idx) => {
-      const color = TRAJECTORY_COLORS[idx % TRAJECTORY_COLORS.length];
+      const color = getTrajectoryColor(idx);
       const { w, b } = item.snapshot;
       const isDrawable =
         item.isFiniteValues &&
@@ -123,6 +137,7 @@ export const RegressionPlot2D: React.FC<RegressionPlot2DProps> = ({
         title: {
           text: `${axisLabels.xLabel}${axisLabels.xUnit ? ` (${axisLabels.xUnit})` : ''}`,
         },
+        range: [xMin, xMax],
         gridcolor: '#1e293b',
         zerolinecolor: '#334155',
       },
@@ -130,6 +145,7 @@ export const RegressionPlot2D: React.FC<RegressionPlot2DProps> = ({
         title: {
           text: `${axisLabels.yLabel}${axisLabels.yUnit ? ` (${axisLabels.yUnit})` : ''}`,
         },
+        range: [yMin, yMax],
         gridcolor: '#1e293b',
         zerolinecolor: '#334155',
       },
@@ -139,18 +155,26 @@ export const RegressionPlot2D: React.FC<RegressionPlot2DProps> = ({
         font: { size: 10 },
       },
     }),
-    [axisLabels, currentEpoch]
+    [axisLabels, currentEpoch, xMin, xMax, yMin, yMax]
   );
 
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-3">
-      <Plot
-        data={traces}
-        layout={layout}
-        useResizeHandler
-        style={{ width: '100%', height: '360px' }}
-        config={{ displayModeBar: false, responsive: true }}
-      />
+      {points.length === 0 ? (
+        <div className="flex h-[360px] items-center justify-center text-xs text-slate-400">
+          {isLoading
+            ? 'Generando dataset y solución OLS desde la API...'
+            : 'Sin datos disponibles. Conecta con la API para cargar el escenario.'}
+        </div>
+      ) : (
+        <Plot
+          data={traces}
+          layout={layout}
+          useResizeHandler
+          style={{ width: '100%', height: '360px' }}
+          config={{ displayModeBar: false, responsive: true }}
+        />
+      )}
     </div>
   );
 };
