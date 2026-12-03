@@ -5,7 +5,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.infrastructure.api.v1.router import api_v1_router
 from app.infrastructure.error_handlers import register_error_handlers
-from app.infrastructure.settings import API_V1_PREFIX, API_VERSION, load_cors_origins
+from app.infrastructure.settings import (
+    API_V1_PREFIX,
+    API_VERSION,
+    load_cors_origin_regex,
+    load_cors_origins,
+)
 
 
 def create_app() -> FastAPI:
@@ -17,6 +22,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=load_cors_origins(),
+        allow_origin_regex=load_cors_origin_regex(),
         allow_methods=["*"],
         allow_headers=["*"],
     )
