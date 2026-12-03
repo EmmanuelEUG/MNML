@@ -187,12 +187,13 @@ async function requestJson<TResponse>(
     const isAbort =
       error instanceof DOMException && error.name === 'AbortError';
 
+    const displayBase = baseUrl || window.location.origin;
     const networkError: AppError = {
       kind: 'network_error',
       code: isAbort ? 'REQUEST_TIMEOUT' : 'NETWORK_UNREACHABLE',
       message: isAbort
-        ? `La petición a ${baseUrl} excedió el tiempo de espera.`
-        : `No fue posible conectar con el backend en ${baseUrl}. Verifica que esté ejecutándose.`,
+        ? `La petición a ${displayBase} excedió el tiempo de espera.`
+        : `No fue posible conectar con el backend en ${displayBase}. Verifica que esté ejecutándose.`,
       details: error instanceof Error ? error.message : String(error),
     };
 
