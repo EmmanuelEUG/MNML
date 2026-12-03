@@ -64,5 +64,5 @@ Flujo de una petición: **router → mapper (DTO→dominio) → caso de uso → 
 | Convergencia | RN-05: `‖∇L‖ < 1e-4` o `|ΔL| < 1e-6` durante 5 épocas. |
 | MSE | `1/N` (el `1/(2N)` del contrato choca con los gradientes y con `min_loss`). |
 | Límites de la malla | Los envía el cliente (contrato); RN-09 (cálculo automático con 20 % de margen) no está implementada en el backend. |
-| Presets | Publicados tal cual el contrato. `users_ram` (`true_b=512`, `learning_rate=0.00001`) **no cumple** los rangos de los endpoints y daría 422 si se envía sin cambios. |
+| Presets | Los 3 escenarios SaaS (`server_latency`, `users_ram`, `traffic_cpu`) están calibrados en `x ∈ [0, 10]` y cumplen íntegramente los esquemas de validación de los endpoints. |
 | Rutas de carpetas | `backend/app/...` (documento de arquitectura). |

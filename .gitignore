@@ -1,0 +1,25 @@
+# Secrets & keys
+*.pem
+*.key
+.env
+.env.local
+.env.*.local
+
+# Local reference doc (keep private outside repo if untracked)
+mnml_contexto_completo_y_especificaci_n_t_cnica.md
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+
+# Node / Frontend
+node_modules/
+dist/
+
+# OS & Editors
+.DS_Store
+.vscode/
+.idea/
